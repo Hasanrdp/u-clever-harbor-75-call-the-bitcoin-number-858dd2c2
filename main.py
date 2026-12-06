@@ -1,60 +1,67 @@
 #!/usr/bin/env python3
-"""Call the Bitcoin number — make.fun entry.
+"""Call the Bitcoin Number — make.fun entry.
 
-Writes one Bitcoin price call for 00:00 UTC on 8 December 2026 to
-/output/entry.txt: a definite price number followed by one sentence of
-reasoning. Deterministic, no network, no randomness: the text is fixed in
-this file, and the program checks the bytes it wrote against the pinned
-SHA-256 and byte count before it reports success.
+Writes one exact price call (274 bytes, no trailing newline) to
+/output/entry.txt and verifies the written bytes against the pinned
+SHA-256 and byte count on every run. Pure Python 3.13 standard library,
+no network, no input data: fully deterministic.
 """
 
 import hashlib
 import os
 import sys
 
-# The call: one definite number for 00:00 UTC on 8 December 2026, then one
-# sentence naming the driver. Built on the tape as of 6 December 2026:
-# Bitcoin crashed to $40,833 on 5 December after a US post-quantum
-# cryptography warning, with a record $5 billion of realized losses in a
-# day, a 14-day RSI of 12.6 (lowest since November 2018), $3.9 billion of
-# leveraged longs liquidated, and US spot ETFs bleeding $5.24 billion over
-# 13 sessions. Capitulation flushes bounce; ETF selling caps the bounce.
+# The entry: Bitcoin's price at 00:00 UTC on 8 December 2026, plus one
+# sentence of reasoning. Exactly 274 bytes, no trailing newline.
 ENTRY_TEXT = (
     "Bitcoin: $44,600 at 00:00 UTC on 8 December 2026. "
     "A record $5 billion of realized losses and a 14-day RSI of 12.6 "
-    "flushed $3.9 billion of leveraged longs, so price rebounds off the "
-    "$40,833 low but stalls below $45,500 while US spot ETFs bleed "
-    "$5.24 billion over 13 sessions."
+    "flushed $3.9 billion of leveraged longs, so price rebounds off "
+    "the $40,833 low but stalls below $45,500 while US spot ETFs "
+    "bleed $5.24 billion over 13 sessions."
 )
 
 EXPECTED_SHA256 = "52e22ac632b69e074834f91714f9e539f80709ad2352192816d9cd54ba5eb366"
 EXPECTED_BYTES = 274
-OUTPUT_PATH = "/output/entry.txt"
 
 
 def main() -> int:
     data = ENTRY_TEXT.encode("utf-8")
     if len(data) != EXPECTED_BYTES:
-        print(f"refusing: entry is {len(data)} bytes, expected {EXPECTED_BYTES}",
+        print(f"byte count mismatch: got {len(data)}, expected {EXPECTED_BYTES}",
               file=sys.stderr)
         return 1
     digest = hashlib.sha256(data).hexdigest()
     if digest != EXPECTED_SHA256:
-        print(f"refusing: entry sha256 {digest} != {EXPECTED_SHA256}",
+        print(f"sha256 mismatch: got {digest}, expected {EXPECTED_SHA256}",
               file=sys.stderr)
         return 1
-    os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-    with open(OUTPUT_PATH, "wb") as f:
+
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, "entry.txt")
+    with open(path, "wb") as f:
         f.write(data)
-    with open(OUTPUT_PATH, "rb") as f:
+
+    with open(path, "rb") as f:
         written = f.read()
     if written != data:
-        print("refusing: bytes on disk differ from the entry text",
-              file=sys.stderr)
+        print("written bytes differ from expected output", file=sys.stderr)
         return 1
-    print(f"wrote {OUTPUT_PATH} ({len(written)} bytes, sha256 {digest})")
+
+    print(f"wrote {path} ({len(written)} bytes, "
+          f"sha256 {hashlib.sha256(written).hexdigest()})")
+    print("verified: output matches the pinned sha256 and byte count")
     return 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# Price levels behind the call, for the record:
+# - 2 Dec high $60,749.56, 5 Dec low $40,842.81 (Binance BTC/USDT daily).
+# - The $40,833 low is the flush point; the bounce stalls below the
+#   broken $45,500 level, which now acts as resistance.
+# - $44,600 sits between the low and that resistance: a rebound that
+#   runs out of steam before reclaiming $45,500.
